@@ -1,0 +1,338 @@
+openapi: 3.1.0
+info:
+  title: APEX Health AI Platform API
+  version: 1.0.0
+  description: |
+    ## Advanced Predictive Expert System for Health Intelligence
+
+    Multi-omics risk prediction, federated learning, physiological simulation,
+    and clinical data management — all in one FHIR-compatible platform.
+
+  contact:
+    name: APEX Research Team
+    email: research@apex-health.ai
+    url: https://apex-health.ai
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: https://api.apex-health.ai
+    description: Production
+  - url: http://localhost:8000
+    description: Local development
+
+security:
+  - bearerAuth: []
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: "JWT access token. Obtain via POST /api/v1/auth/login"
+
+  schemas:
+    RiskPredictionRequest:
+      type: object
+      required: [vitals, clinical]
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        vitals:
+          $ref: '#/components/schemas/VitalSigns'
+        clinical:
+          $ref: '#/components/schemas/ClinicalInput'
+        genomics:
+          $ref: '#/components/schemas/GenomicInput'
+        return_shap:
+          type: boolean
+          default: false
+        return_confidence_interval:
+          type: boolean
+          default: false
+
+    VitalSigns:
+      type: object
+      properties:
+        systolic_bp:   { type: number, minimum: 50,  maximum: 300 }
+        diastolic_bp:  { type: number, minimum: 20,  maximum: 200 }
+        heart_rate:    { type: number, minimum: 20,  maximum: 300 }
+        spo2:          { type: number, minimum: 50,  maximum: 100, description: "SpO2 (%)" }
+        respiratory_rate: { type: number, minimum: 4, maximum: 80 }
+        temperature:   { type: number, minimum: 30,  maximum: 45 }
+        ams_score:     { type: integer, minimum: 0,  maximum: 12,  description: "Lake Louise AMS Score" }
+        rmssd:         { type: number, minimum: 0,   description: "HRV RMSSD (ms)" }
+
+    ClinicalInput:
+      type: object
+      required: [age, gender, altitude_m]
+      properties:
+        age:      { type: integer, minimum: 0, maximum: 120 }
+        gender:   { type: string, enum: [male, female, non_binary, prefer_not_to_say] }
+        altitude_m: { type: number, minimum: 0, maximum: 9000, description: "Current altitude (m)" }
+        bmi:      { type: number, minimum: 10, maximum: 70 }
+        smoking:  { type: string, enum: [never, former, current] }
+        comorbidities:
+          type: array
+          items: { type: string }
+        medications:
+          type: array
+          items: { type: string }
+
+    GenomicInput:
+      type: object
+      properties:
+        has_data:         { type: boolean }
+        snp_risk_score:   { type: number, description: "Pre-computed polygenic risk score" }
+        hba1c:            { type: number, description: "HbA1c (%)" }
+        apoe_genotype:    { type: string }
+
+    RiskPredictionResponse:
+      type: object
+      properties:
+        prediction_id:     { type: string, format: uuid }
+        patient_id:        { type: string, format: uuid }
+        predicted_at:      { type: string, format: date-time }
+        model_version:     { type: string }
+        processing_time_ms: { type: number }
+        risks:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiskScore'
+        overall_risk_level: { type: string, enum: [very_low, low, moderate, high, very_high] }
+        composite_score:   { type: number, minimum: 0, maximum: 1 }
+        shap_explanations:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShapExplanation'
+        top_risk_factors:
+          type: array
+          items: { type: string }
+        recommendations:
+          type: array
+          items: { type: string }
+
+    RiskScore:
+      type: object
+      properties:
+        condition:        { type: string }
+        probability:      { type: number, minimum: 0, maximum: 1 }
+        risk_level:       { type: string, enum: [very_low, low, moderate, high, very_high] }
+        confidence_low:   { type: number }
+        confidence_high:  { type: number }
+
+    ShapExplanation:
+      type: object
+      properties:
+        feature:    { type: string }
+        value:      { type: number }
+        shap_value: { type: number }
+        direction:  { type: string, enum: [increases, decreases] }
+
+    Patient:
+      type: object
+      properties:
+        id:            { type: string, format: uuid }
+        study_id:      { type: string }
+        date_of_birth: { type: string, format: date }
+        gender:        { type: string }
+        ethnicity:     { type: string }
+        altitude_m:    { type: number }
+        country:       { type: string }
+        created_at:    { type: string, format: date-time }
+
+    PaginatedResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: {}
+        meta:
+          type: object
+          properties:
+            total:  { type: integer }
+            page:   { type: integer }
+            limit:  { type: integer }
+            pages:  { type: integer }
+
+    Error:
+      type: object
+      properties:
+        detail: { type: string }
+        type:   { type: string }
+
+paths:
+  /api/v1/auth/login:
+    post:
+      summary: Obtain JWT access token
+      tags: [Authentication]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:    { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token:  { type: string }
+                  refresh_token: { type: string }
+                  token_type:    { type: string, example: Bearer }
+                  expires_in:    { type: integer }
+                  user:
+                    type: object
+                    properties:
+                      id:    { type: string, format: uuid }
+                      email: { type: string }
+                      role:  { type: string }
+        "401":
+          description: Invalid credentials
+
+  /api/v1/predict/risk:
+    post:
+      summary: Multi-condition health risk prediction
+      description: |
+        Run multi-omics risk prediction for AMS, HAPE, HACE, CVD, and hypoxemia.
+        Supports optional SHAP explanations and Monte Carlo confidence intervals.
+      tags: [Predictions]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RiskPredictionRequest'
+            example:
+              vitals:
+                spo2: 88.5
+                heart_rate: 105
+                systolic_bp: 140
+                ams_score: 4
+              clinical:
+                age: 35
+                gender: male
+                altitude_m: 4500
+                bmi: 23.4
+              return_shap: true
+      responses:
+        "200":
+          description: Risk prediction results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiskPredictionResponse'
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/patients:
+    get:
+      summary: List patients
+      tags: [Patients]
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20, maximum: 100 }
+        - in: query
+          name: min_altitude
+          schema: { type: number }
+        - in: query
+          name: country
+          schema: { type: string }
+      responses:
+        "200":
+          description: Paginated patient list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Patient'
+
+  /api/v1/patients/{id}/vitals:
+    get:
+      summary: Get patient vital signs history
+      tags: [Patients]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Vital signs history
+
+  /api/v1/federated/sessions:
+    post:
+      summary: Start a federated learning session
+      tags: [Federated Learning]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model_name]
+              properties:
+                model_name:      { type: string }
+                algorithm:       { type: string, enum: [fedavg, fedprox, scaffold], default: fedavg }
+                target_rounds:   { type: integer, minimum: 1, default: 50 }
+                min_clients:     { type: integer, minimum: 2, default: 3 }
+                privacy_epsilon: { type: number, default: 1.0 }
+      responses:
+        "200":
+          description: Session started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  session_id: { type: string }
+                  round_id:   { type: string }
+                  status:     { type: string }
+
+  /api/v1/simulation/run:
+    post:
+      summary: Run physiological simulation
+      tags: [Simulation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [simulation_type, parameters]
+              properties:
+                simulation_type:
+                  type: string
+                  enum: [pk_acetazolamide, acclimatization, monte_carlo]
+                parameters:
+                  type: object
+                patient_id:
+                  type: string
+                  format: uuid
+      responses:
+        "200":
+          description: Simulation results

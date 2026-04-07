@@ -1,0 +1,13 @@
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: apex-gateway
+    static_configs:
+      - targets: ['apex-gateway:9090']
+  - job_name: apex-ml-api
+    static_configs:
+      - targets: ['apex-ml-api:9090']
+  - job_name: apex-java-api
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['apex-java-api:8080']

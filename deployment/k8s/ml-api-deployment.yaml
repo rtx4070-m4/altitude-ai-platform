@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: apex-ml-api
+  namespace: apex-production
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: apex-ml-api
+  template:
+    metadata:
+      labels:
+        app: apex-ml-api
+    spec:
+      containers:
+        - name: apex-ml-api
+          image: ghcr.io/apex-research/apex-ml-api:latest
+          ports:
+            - containerPort: 8001
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: apex-secrets
+                  key: database-url
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: apex-secrets
+                  key: redis-url
+            - name: INFLUX_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: apex-secrets
+                  key: influx-token
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "2000m"
+              memory: "4Gi"
+          volumeMounts:
+            - name: model-storage
+              mountPath: /app/models
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            initialDelaySeconds: 15
+            periodSeconds: 10
+      volumes:
+        - name: model-storage
+          persistentVolumeClaim:
+            claimName: apex-model-pvc
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: apex-model-pvc
+  namespace: apex-production
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 50Gi
+  storageClassName: standard
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: apex-ml-api
+  namespace: apex-production
+spec:
+  selector:
+    app: apex-ml-api
+  ports:
+    - protocol: TCP
+      port: 8001
+      targetPort: 8001

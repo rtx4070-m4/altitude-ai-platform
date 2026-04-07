@@ -1,0 +1,91 @@
+<Window x:Class="ApexDesktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:lvc="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
+        Title="APEX Analytics Workstation" Height="900" Width="1400"
+        Background="#0B1437" Foreground="White">
+    <Grid>
+        <!-- Sidebar -->
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="220"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Background="#0F172A" BorderBrush="#1E293B" BorderThickness="0,0,1,0">
+            <StackPanel Margin="12">
+                <TextBlock Text="APEX" FontSize="22" FontWeight="Bold" Foreground="#38BDF8" Margin="0,16,0,4"/>
+                <TextBlock Text="Analytics Workstation" FontSize="11" Foreground="#64748B" Margin="0,0,0,24"/>
+                <Button Content="Dashboard"   Margin="0,2" Background="#1E293B" Foreground="#94A3B8" BorderThickness="0" Padding="12,8" HorizontalContentAlignment="Left"/>
+                <Button Content="Patients"    Margin="0,2" Background="#1E293B" Foreground="#94A3B8" BorderThickness="0" Padding="12,8" HorizontalContentAlignment="Left"/>
+                <Button Content="Federated"   Margin="0,2" Background="#1E293B" Foreground="#94A3B8" BorderThickness="0" Padding="12,8" HorizontalContentAlignment="Left"/>
+                <Button Content="Analytics"   Margin="0,2" Background="#1E293B" Foreground="#94A3B8" BorderThickness="0" Padding="12,8" HorizontalContentAlignment="Left"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Main content area -->
+        <Grid Grid.Column="1" Margin="24">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" Text="APEX Command Center" FontSize="28" FontWeight="Bold"
+                       Foreground="#38BDF8" Margin="0,0,0,16"/>
+
+            <!-- Stats row -->
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,20">
+                <Border Background="#1E293B" CornerRadius="12" Padding="20,16" Margin="0,0,12,0" MinWidth="160">
+                    <StackPanel>
+                        <TextBlock Text="Total Patients" Foreground="#64748B" FontSize="11"/>
+                        <TextBlock Text="{Binding Dashboard.TotalPatients}" Foreground="#38BDF8" FontSize="28" FontWeight="Bold"/>
+                    </StackPanel>
+                </Border>
+                <Border Background="#1E293B" CornerRadius="12" Padding="20,16" Margin="0,0,12,0" MinWidth="160">
+                    <StackPanel>
+                        <TextBlock Text="High Risk" Foreground="#64748B" FontSize="11"/>
+                        <TextBlock Text="{Binding Dashboard.HighRiskCount}" Foreground="#EF4444" FontSize="28" FontWeight="Bold"/>
+                    </StackPanel>
+                </Border>
+                <Border Background="#1E293B" CornerRadius="12" Padding="20,16" Margin="0,0,12,0" MinWidth="160">
+                    <StackPanel>
+                        <TextBlock Text="Active Alerts" Foreground="#64748B" FontSize="11"/>
+                        <TextBlock Text="{Binding Dashboard.ActiveAlerts}" Foreground="#F97316" FontSize="28" FontWeight="Bold"/>
+                    </StackPanel>
+                </Border>
+                <Border Background="#1E293B" CornerRadius="12" Padding="20,16" MinWidth="160">
+                    <StackPanel>
+                        <TextBlock Text="Avg SpO₂" Foreground="#64748B" FontSize="11"/>
+                        <TextBlock Text="{Binding Dashboard.AvgSpO2, StringFormat={}{0:F1}%}" Foreground="#22C55E" FontSize="28" FontWeight="Bold"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Chart area -->
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Background="#1E293B" CornerRadius="12" Padding="16" Margin="0,0,12,0">
+                    <StackPanel>
+                        <TextBlock Text="SpO₂ Trend (48h)" Foreground="White" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                        <lvc:CartesianChart Series="{Binding Dashboard.SpO2Series}"
+                                           YAxes="{Binding Dashboard.SpO2YAxes}"
+                                           Height="250" Background="Transparent"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="1" Background="#1E293B" CornerRadius="12" Padding="16">
+                    <StackPanel>
+                        <TextBlock Text="Risk Distribution" Foreground="White" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                        <lvc:CartesianChart Series="{Binding Dashboard.RiskDistSeries}"
+                                           XAxes="{Binding Dashboard.RiskXAxes}"
+                                           Height="250" Background="Transparent"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

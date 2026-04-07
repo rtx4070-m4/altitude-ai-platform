@@ -1,0 +1,159 @@
+name: APEX Platform CI/CD
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/apex
+
+jobs:
+  # ─── Python ML Tests ─────────────────────────────────────────────
+  test-python:
+    name: Python ML Tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r ml/python/requirements.txt
+      - name: Run tests
+        run: cd ml/python && pytest tests/ -v --cov=. --cov-report=xml
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/apex_test
+      - uses: codecov/codecov-action@v4
+        with: { files: ml/python/coverage.xml, flags: python }
+
+  # ─── Rust Gateway ────────────────────────────────────────────────
+  test-rust:
+    name: Rust Gateway
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: clippy, rustfmt }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: backend/rust-gateway }
+      - name: Check formatting
+        run: cd backend/rust-gateway && cargo fmt --check
+      - name: Clippy
+        run: cd backend/rust-gateway && cargo clippy -- -D warnings
+      - name: Tests
+        run: cd backend/rust-gateway && cargo test --release
+
+  # ─── Java API ────────────────────────────────────────────────────
+  test-java:
+    name: Java API
+    runs-on: ubuntu-22.04
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_DB: apex_test, POSTGRES_USER: apex, POSTGRES_PASSWORD: test }
+        options: --health-cmd pg_isready --health-interval 10s
+        ports: ["5432:5432"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { java-version: "21", distribution: temurin }
+      - name: Build & Test
+        run: cd backend/java-api && ./gradlew test
+        env:
+          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/apex_test
+          SPRING_DATASOURCE_USERNAME: apex
+          SPRING_DATASOURCE_PASSWORD: test
+
+  # ─── Frontend ────────────────────────────────────────────────────
+  test-frontend:
+    name: TypeScript Dashboard
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20", cache: npm, cache-dependency-path: frontend/dashboard/package-lock.json }
+      - run: cd frontend/dashboard && npm ci
+      - run: cd frontend/dashboard && npm run type-check
+      - run: cd frontend/dashboard && npm run lint
+      - run: cd frontend/dashboard && npm test -- --watchAll=false
+      - name: Build
+        run: cd frontend/dashboard && npm run build
+
+  # ─── C++ Simulation ──────────────────────────────────────────────
+  test-cpp:
+    name: C++ Simulation Engine
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install deps
+        run: sudo apt-get install -y cmake g++ libomp-dev
+      - name: Build
+        run: |
+          cd simulation/cpp-engine
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j$(nproc)
+      - name: Test
+        run: cd simulation/cpp-engine/build && ctest --output-on-failure
+
+  # ─── R Statistical Analysis ──────────────────────────────────────
+  test-r:
+    name: R Analysis
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with: { r-version: "4.3" }
+      - name: Install packages
+        run: Rscript ml/r-stats/install_packages.R
+      - name: Run analysis
+        run: Rscript -e 'source("ml/r-stats/bioinformatics/survival_analysis.R")'
+
+  # ─── Docker Build & Push ─────────────────────────────────────────
+  docker-build:
+    name: Build Docker Images
+    runs-on: ubuntu-22.04
+    needs: [test-python, test-rust, test-java, test-frontend]
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        service: [rust-gateway, java-api, ml-api, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: deployment/docker/Dockerfile.${{ matrix.service }}
+          push: true
+          tags: ${{ env.IMAGE_PREFIX }}-${{ matrix.service }}:${{ github.sha }},${{ env.IMAGE_PREFIX }}-${{ matrix.service }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ─── Deploy to Staging ───────────────────────────────────────────
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-22.04
+    needs: [docker-build]
+    if: github.ref == 'refs/heads/main'
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy to Kubernetes
+        run: |
+          echo "${{ secrets.KUBECONFIG }}" | base64 -d > kubeconfig
+          export KUBECONFIG=kubeconfig
+          kubectl set image deployment/apex-gateway    apex-gateway=ghcr.io/${{ github.repository_owner }}/apex-rust-gateway:${{ github.sha }} -n apex-staging
+          kubectl set image deployment/apex-ml-api     apex-ml-api=ghcr.io/${{ github.repository_owner }}/apex-ml-api:${{ github.sha }} -n apex-staging
+          kubectl set image deployment/apex-java-api   apex-java-api=ghcr.io/${{ github.repository_owner }}/apex-java-api:${{ github.sha }} -n apex-staging
+          kubectl rollout status deployment/apex-gateway -n apex-staging

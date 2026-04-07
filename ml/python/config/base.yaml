@@ -1,0 +1,13 @@
+model_name: apex_risk_v2
+description: Multi-omics risk prediction model
+architecture:
+  clinical_dim: 32; genomic_dim: 64; proteomic_dim: 128; metabolomic_dim: 96
+  embed_dim: 128; n_heads: 4; n_transformer_layers: 3; dropout: 0.15
+training:
+  epochs: 100; batch_size: 64; learning_rate: 0.001; weight_decay: 0.0001
+  gradient_clip: 1.0; warmup_epochs: 5; patience: 15; focal_gamma: 2.0
+federated:
+  algorithm: fedprox; rounds: 50; min_clients: 3; local_epochs: 5
+  privacy_epsilon: 1.0; privacy_delta: 1.0e-5; proximal_mu: 0.01
+output:
+  dir: ml/python/models/saved; save_checkpoints: true
